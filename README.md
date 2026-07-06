@@ -5,6 +5,8 @@ Flask/gunicorn app that pulls daily step counts from Garmin Connect
 caches them in SQLite, and serves a dashboard at `/` plus JSON at `/api/steps`
 and Prometheus metrics at `/metrics`.
 
+![Steps dashboard](docs/screenshot.png)
+
 A background thread syncs every `SYNC_INTERVAL_MINUTES` (default 60): the
 first run backfills `BACKFILL_DAYS` (default 365), after that it re-fetches a
 rolling `RESYNC_DAYS` window (default 7) so late watch syncs still land.
