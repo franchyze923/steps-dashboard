@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steps</title>
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M22 6 C13 8 11 20 13 30 c1.5 7 4 10 9 9.5 5-.5 7-4 7.5-11 C30 17 30 4.5 22 6z" fill="%232a78d6"/><path d="M15 44 c0 6 2.5 12 8 12 4.5 0 6.5-4 6-9 l-.5-3 c-4.5 2-10 2-13.5 0z" fill="%232a78d6"/><path d="M42 18 C50 20 53 32 51 42 c-1.5 7-4 10-9 9.5-5-.5-7-4-7.5-11 C34 29 34 16.5 42 18z" fill="%235598e7"/><path d="M49 56 c0 6-2.5 12-8 12" fill="none"/><path d="M48.5 56 c.5 5-1.5 9-6 9-5.5 0-8-6-8-12 3.5 2 9.5 2 14 0z" fill="%235598e7" transform="translate(0,-4)"/></svg>'>
+<style>
+  :root {
+    --page:          #f9f9f7;
+    --surface:       #fcfcfb;
+    --ink:           #0b0b0b;
+    --ink-2:         #52514e;
+    --muted:         #898781;
+    --grid:          #e1e0d9;
+    --baseline:      #c3c2b7;
+    --border:        rgba(11,11,11,0.10);
+    --series:        #2a78d6;
+    --series-dim:    #a9c8ec;
+    --series-hover:  #3987e5;
+    --goal:          #d08700;
+    --up:            #006300;
+    --down:          #d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page:          #0d0d0d;
+      --surface:       #1a1a19;
+      --ink:           #ffffff;
+      --ink-2:         #c3c2b7;
+      --muted:         #898781;
+      --grid:          #2c2c2a;
+      --baseline:      #383835;
+      --border:        rgba(255,255,255,0.10);
+      --series:        #3987e5;
+      --series-dim:    #29496e;
+      --series-hover:  #5598e7;
+      --goal:          #e6a23c;
+      --up:            #0ca30c;
+      --down:          #e66767;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 64px; }
+
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  header h1 { font-size: 20px; font-weight: 650; margin: 0; }
+  header .spacer { flex: 1; }
+  header .sync-note { font-size: 13px; color: var(--muted); }
+  header .sync-note.err { color: var(--down); }
+  button {
+    font: inherit; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--baseline); }
+  button.on { background: var(--series); border-color: var(--series); color: #fff; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px 18px;
+  }
+  .card .label { font-size: 13px; color: var(--ink-2); }
+  .card .value { font-size: 30px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .card.hero .value { font-size: 48px; line-height: 1.1; }
+  .card .sub { font-size: 13px; margin-top: 4px; color: var(--muted); }
+  .card .sub .hit { color: var(--up); font-weight: 600; }
+  .meter { height: 6px; border-radius: 3px; background: var(--grid); margin-top: 10px; overflow: hidden; }
+  .meter > div { height: 100%; border-radius: 3px; background: var(--series); }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px; margin-bottom: 20px;
+  }
+  .panel .head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .panel h2 { font-size: 15px; font-weight: 650; margin: 0; }
+  .panel .head .spacer { flex: 1; }
+  .ranges { display: flex; gap: 6px; }
+  .ranges button { padding: 4px 10px; font-size: 13px; }
+  .legend { font-size: 13px; color: var(--muted); }
+  .legend .goal-swatch {
+    display: inline-block; width: 18px; border-top: 2px dashed var(--goal);
+    vertical-align: middle; margin-right: 5px;
+  }
+  #chart { width: 100%; display: block; }
+  #chart .bar { fill: var(--series); }
+  #chart .bar.today { fill: var(--series-hover); }
+  #chart .bar:hover { fill: var(--series-hover); }
+  #chart .gridline { stroke: var(--grid); stroke-width: 1; }
+  #chart .baseline { stroke: var(--baseline); stroke-width: 1; }
+  #chart .goal-line { stroke: var(--goal); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  #chart text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+  #tip {
+    position: fixed; pointer-events: none; display: none; z-index: 10;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+    white-space: nowrap;
+  }
+  #tip .n { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Steps</h1>
+    <div class="spacer"></div>
+    <span class="sync-note" id="syncNote"></span>
+    <button id="syncBtn" title="Pull latest from Garmin Connect">Sync now</button>
+  </header>
+
+  <div class="cards">
+    <div class="card hero">
+      <div class="label">Today</div>
+      <div class="value" id="cToday">–</div>
+      <div class="sub" id="cTodaySub"></div>
+      <div class="meter"><div id="cTodayMeter" style="width:0"></div></div>
+    </div>
+    <div class="card">
+      <div class="label">7-day average</div>
+      <div class="value" id="cAvg7">–</div>
+    </div>
+    <div class="card">
+      <div class="label">30-day average</div>
+      <div class="value" id="cAvg30">–</div>
+    </div>
+    <div class="card">
+      <div class="label">Best day</div>
+      <div class="value" id="cBest">–</div>
+      <div class="sub" id="cBestSub"></div>
+    </div>
+    <div class="card">
+      <div class="label">Goal streak</div>
+      <div class="value" id="cStreak">–</div>
+      <div class="sub">days at goal</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="head">
+      <h2>Daily steps</h2>
+      <span class="legend"><span class="goal-swatch"></span>goal</span>
+      <div class="spacer"></div>
+      <div class="ranges" id="ranges">
+        <button data-days="30" class="on">30d</button>
+        <button data-days="90">90d</button>
+        <button data-days="365">1y</button>
+      </div>
+    </div>
+    <svg id="chart" height="320" role="img" aria-label="Daily step counts"></svg>
+    <div class="empty" id="empty" style="display:none">No data yet — waiting for the first Garmin sync.</div>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n == null ? "–" : Number(n).toLocaleString("en-US");
+let rangeDays = 30;
+let allDays = [];
+
+function fmtDay(iso) {
+  const d = new Date(iso + "T12:00:00");
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+
+function relTime(iso) {
+  if (!iso) return "never";
+  const mins = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return mins + "m ago";
+  const hrs = Math.round(mins / 60);
+  return hrs < 48 ? hrs + "h ago" : Math.round(hrs / 24) + "d ago";
+}
+
+function renderSummary(s) {
+  const t = s.today;
+  $("cToday").textContent = fmt(t && t.steps);
+  if (t && t.goal) {
+    const pct = Math.round(100 * t.steps / t.goal);
+    $("cTodaySub").innerHTML = pct >= 100
+      ? `<span class="hit">goal hit</span> · ${pct}% of ${fmt(t.goal)}`
+      : `${pct}% of ${fmt(t.goal)} goal`;
+    $("cTodayMeter").style.width = Math.min(pct, 100) + "%";
+  } else {
+    $("cTodaySub").textContent = "";
+    $("cTodayMeter").style.width = "0";
+  }
+  $("cAvg7").textContent = fmt(s.avg_7d);
+  $("cAvg30").textContent = fmt(s.avg_30d);
+  $("cBest").textContent = fmt(s.best && s.best.steps);
+  $("cBestSub").textContent = s.best ? fmtDay(s.best.day) : "";
+  $("cStreak").textContent = s.goal_streak != null ? s.goal_streak : "–";
+  renderSync(s.sync);
+}
+
+function renderSync(sync) {
+  const el = $("syncNote");
+  if (!sync) return;
+  if (sync.status === "error") {
+    el.textContent = "sync failed " + relTime(sync.last_sync);
+    el.title = sync.error || "";
+    el.className = "sync-note err";
+  } else {
+    el.textContent = "synced " + relTime(sync.last_sync);
+    el.title = "";
+    el.className = "sync-note";
+  }
+}
+
+function niceTicks(max) {
+  const raw = max / 4;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const ticks = [];
+  for (let v = step; v <= max; v += step) ticks.push(v);
+  return ticks;
+}
+
+function renderChart() {
+  const svg = $("chart");
+  const days = allDays.slice(-rangeDays);
+  $("empty").style.display = days.length ? "none" : "";
+  svg.innerHTML = "";
+  if (!days.length) return;
+
+  const W = svg.clientWidth || 1000, H = 320;
+  const M = { top: 14, right: 12, bottom: 28, left: 52 };
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const iw = W - M.left - M.right, ih = H - M.top - M.bottom;
+  const goal = [...days].reverse().find((d) => d.goal)?.goal || 0;
+  const maxV = Math.max(...days.map((d) => d.steps), goal) * 1.08 || 1;
+  const y = (v) => M.top + ih - (v / maxV) * ih;
+  const slot = iw / days.length;
+  const bw = Math.max(Math.min(slot * 0.72, 40), 1);
+  const ns = "http://www.w3.org/2000/svg";
+  const el = (tag, attrs) => {
+    const e = document.createElementNS(ns, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  };
+
+  for (const v of niceTicks(maxV)) {
+    svg.append(el("line", { class: "gridline", x1: M.left, x2: W - M.right, y1: y(v), y2: y(v) }));
+    const t = el("text", { x: M.left - 8, y: y(v) + 4, "text-anchor": "end" });
+    t.textContent = v >= 1000 ? (v / 1000) + "k" : v;
+    svg.append(t);
+  }
+  svg.append(el("line", { class: "baseline", x1: M.left, x2: W - M.right, y1: y(0), y2: y(0) }));
+
+  const today = new Date().toISOString().slice(0, 10);
+  const tip = $("tip");
+  days.forEach((d, i) => {
+    const x = M.left + i * slot + (slot - bw) / 2;
+    const bar = el("rect", {
+      class: "bar" + (d.day === today ? " today" : ""),
+      x, y: y(d.steps), width: bw, height: Math.max(y(0) - y(d.steps), d.steps > 0 ? 2 : 0),
+      rx: Math.min(3, bw / 3),
+    });
+    bar.addEventListener("mousemove", (ev) => {
+      tip.innerHTML = `${fmtDay(d.day)}<br><span class="n">${fmt(d.steps)}</span> steps` +
+        (d.goal ? ` <span style="color:var(--muted)">/ ${fmt(d.goal)}</span>` : "");
+      tip.style.display = "block";
+      tip.style.left = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8) + "px";
+      tip.style.top = (ev.clientY - 10) + "px";
+    });
+    bar.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+    svg.append(bar);
+  });
+
+  if (goal) svg.append(el("line", { class: "goal-line", x1: M.left, x2: W - M.right, y1: y(goal), y2: y(goal) }));
+
+  // x labels: first of month for long ranges, weekly for short
+  const every = days.length > 100 ? 0 : days.length > 45 ? 14 : 7;
+  days.forEach((d, i) => {
+    const isFirst = d.day.slice(8) === "01";
+    if (every ? i % every !== 0 : !isFirst) return;
+    const t = el("text", { x: M.left + i * slot + slot / 2, y: H - 8, "text-anchor": "middle" });
+    const dt = new Date(d.day + "T12:00:00");
+    t.textContent = every
+      ? dt.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+      : dt.toLocaleDateString("en-US", { month: "short" });
+    svg.append(t);
+  });
+}
+
+async function load() {
+  const [sumR, stepsR] = await Promise.all([fetch("/api/summary"), fetch("/api/steps?days=365")]);
+  renderSummary(await sumR.json());
+  allDays = (await stepsR.json()).days;
+  renderChart();
+}
+
+$("ranges").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  rangeDays = Number(b.dataset.days);
+  for (const x of $("ranges").children) x.classList.toggle("on", x === b);
+  renderChart();
+});
+
+$("syncBtn").addEventListener("click", async () => {
+  $("syncBtn").disabled = true;
+  $("syncNote").textContent = "syncing…";
+  await fetch("/api/sync", { method: "POST" });
+  setTimeout(async () => { await load(); $("syncBtn").disabled = false; }, 5000);
+});
+
+window.addEventListener("resize", renderChart);
+load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>
