@@ -6,5 +6,5 @@ COPY app.py .
 COPY static/ static/
 ENV DATA_DIR=/data
 EXPOSE 5000
-# Single worker: SQLite writer + exactly one Garmin sync thread.
+# Single worker: SQLite writer + exactly one sync thread.
 CMD ["gunicorn", "-b", "0.0.0.0:5000", "-w", "1", "--threads", "4", "app:app"]

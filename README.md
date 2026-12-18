@@ -1,34 +1,30 @@
 # steps-dashboard
 
-Flask/gunicorn app that pulls daily step counts from Garmin Connect
-(unofficial API via [garminconnect](https://github.com/cyberjunky/python-garminconnect)),
-caches them in SQLite, and serves a dashboard at `/` plus JSON at `/api/steps`
-and Prometheus metrics at `/metrics`.
+Flask/gunicorn app that shows daily step counts: it copies them from the
+homelab's fitness database (Postgres, filled from Garmin's official Personal
+API by the `garmin-sync` job), caches them in SQLite, and serves a dashboard
+at `/` plus JSON at `/api/steps` and Prometheus metrics at `/metrics`.
+
+It holds no Garmin credentials. Until 2026-12-18 it logged in to Garmin
+Connect itself with email/password through the unofficial `garminconnect`
+library; see git history.
 
 ![Steps dashboard](docs/screenshot.png)
 
 A background thread syncs every `SYNC_INTERVAL_MINUTES` (default 60): the
-first run backfills `BACKFILL_DAYS` (default 365), after that it re-fetches a
+first run copies `BACKFILL_DAYS` (default 365), after that it re-reads a
 rolling `RESYNC_DAYS` window (default 7) so late watch syncs still land.
+Data is only as fresh as the fitness database.
 
 ## Configuration (env)
 
 | Var | Default | Purpose |
 | --- | --- | --- |
 | `DATA_DIR` | app dir | SQLite db (`steps.db`) location |
-| `TOKEN_DIR` | `$DATA_DIR/garmin-tokens` | persisted Garmin OAuth tokens (~1yr) |
-| `GARMIN_EMAIL` / `GARMIN_PASSWORD` | — | used only when the token store is missing/expired |
+| `FITNESS_DB_URL` | — | read-only Postgres URL of the fitness database |
 | `SYNC_INTERVAL_MINUTES` | 60 | sync cadence |
-| `BACKFILL_DAYS` | 365 | initial history pull |
-| `RESYNC_DAYS` | 7 | rolling re-fetch window |
-
-## MFA accounts
-
-The in-cluster login is non-interactive. If the Garmin account has MFA, run
-`python login_local.py` once (prompts for the code), then copy the resulting
-`garmin-tokens/` directory to the pod's `/data` — see the docstring in that
-file. Without MFA, just set `GARMIN_EMAIL`/`GARMIN_PASSWORD` and the app mints
-its own tokens.
+| `BACKFILL_DAYS` | 365 | initial history copy |
+| `RESYNC_DAYS` | 7 | rolling re-read window |
 
 ## Image
 
@@ -44,7 +40,7 @@ kubectl rollout restart deploy/steps-dashboard -n steps-dashboard
 ## Run locally
 
 ```sh
-GARMIN_EMAIL=... GARMIN_PASSWORD=... python app.py   # http://localhost:5000
+FITNESS_DB_URL=postgres://fitness_ro:...@192.168.40.201:5432/fitness python app.py   # http://localhost:5000
 ```
 
 Deployment manifests live in `frans-homelab/gitops/workloads/steps-dashboard/`.

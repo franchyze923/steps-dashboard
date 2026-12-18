@@ -1,8 +1,8 @@
-"""Steps dashboard: daily step counts pulled from Garmin Connect, SQLite-backed.
+"""Steps dashboard: daily step counts, SQLite-backed.
 
-A background thread syncs from Garmin Connect on an interval (unofficial API
-via the garminconnect library). Auth tokens are persisted to TOKEN_DIR so the
-email/password login only happens when the token store is missing or expired.
+A background thread copies the daily step totals from the fitness database
+(Postgres, filled from Garmin's Personal API by the homelab's garmin-sync job)
+on an interval. This app holds no Garmin credentials and never talks to Garmin.
 """
 import logging
 import os
@@ -14,15 +14,14 @@ from flask import Flask, g, jsonify, request
 
 DATA_DIR = os.environ.get("DATA_DIR", os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(DATA_DIR, "steps.db")
-TOKEN_DIR = os.environ.get("TOKEN_DIR", os.path.join(DATA_DIR, "garmin-tokens"))
+# Read-only connection string for the fitness database.
+FITNESS_DB_URL = os.environ.get("FITNESS_DB_URL", "")
 SYNC_INTERVAL_MINUTES = int(os.environ.get("SYNC_INTERVAL_MINUTES", "60"))
 # Initial backfill when the database is empty.
 BACKFILL_DAYS = int(os.environ.get("BACKFILL_DAYS", "365"))
 # Rolling window re-fetched every sync: catches late watch syncs revising
 # recent days upward.
 RESYNC_DAYS = int(os.environ.get("RESYNC_DAYS", "7"))
-# Garmin's daily-steps endpoint rejects long ranges; chunk requests.
-MAX_RANGE_DAYS = 28
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -71,47 +70,33 @@ def init_db():
     db.close()
 
 
-# --- Garmin sync (background thread; owns its own sqlite connection) --------
+# --- Sync from the fitness database (background thread; own connections) ----
 
 sync_wanted = threading.Event()
 
-
-def garmin_client():
-    import garminconnect
-
-    garmin = garminconnect.Garmin()
-    try:
-        garmin.login(TOKEN_DIR)
-        return garmin
-    except Exception as e:  # noqa: BLE001 - any token failure falls back to creds
-        log.info("token login failed (%s); trying credential login", e)
-    email = os.environ.get("GARMIN_EMAIL", "")
-    password = os.environ.get("GARMIN_PASSWORD", "")
-    if not (email and password):
-        raise RuntimeError(
-            "no valid tokens in TOKEN_DIR and GARMIN_EMAIL/GARMIN_PASSWORD not set"
-        )
-    garmin = garminconnect.Garmin(email=email, password=password)
-    garmin.login()
-    garmin.garth.dump(TOKEN_DIR)
-    log.info("credential login ok; tokens saved to %s", TOKEN_DIR)
-    return garmin
+STEPS_SQL = """
+SELECT day::text,
+       (payload #>> '{movement,steps,value}')::int,
+       (payload #>> '{movement,steps,goal}')::int
+FROM health_raw
+WHERE source = 'garmin' AND kind = 'daily_summary'
+  AND day BETWEEN %s AND %s
+  AND payload #>> '{movement,steps,value}' IS NOT NULL
+ORDER BY day
+"""
 
 
-def fetch_days(garmin, start, end):
-    """Yield (day, steps, goal) from Garmin for [start, end], chunked."""
-    while start <= end:
-        chunk_end = min(start + timedelta(days=MAX_RANGE_DAYS - 1), end)
-        for row in garmin.get_daily_steps(start.isoformat(), chunk_end.isoformat()):
-            steps = row.get("totalSteps")
-            if steps is None:
-                continue
-            yield row["calendarDate"], int(steps), row.get("stepGoal")
-        start = chunk_end + timedelta(days=1)
+def fetch_days(start, end):
+    """Return [(day, steps, goal)] from the fitness database for [start, end]."""
+    import psycopg
+
+    if not FITNESS_DB_URL:
+        raise RuntimeError("FITNESS_DB_URL not set")
+    with psycopg.connect(FITNESS_DB_URL, connect_timeout=15) as conn:
+        return conn.execute(STEPS_SQL, (start, end)).fetchall()
 
 
 def run_sync(db):
-    garmin = garmin_client()
     today = date.today()
     have = db.execute("SELECT COUNT(*) FROM daily_steps").fetchone()[0]
     if have == 0:
@@ -120,7 +105,7 @@ def run_sync(db):
     else:
         start = today - timedelta(days=RESYNC_DAYS)
     n = 0
-    for day, steps, goal in fetch_days(garmin, start, today):
+    for day, steps, goal in fetch_days(start, today):
         db.execute(
             "INSERT INTO daily_steps (day, steps, goal, updated_at)"
             " VALUES (?, ?, ?, ?)"
@@ -265,7 +250,7 @@ def metrics():
 
 init_db()
 # Single gunicorn worker (-w 1): exactly one sync thread per pod.
-threading.Thread(target=sync_loop, daemon=True, name="garmin-sync").start()
+threading.Thread(target=sync_loop, daemon=True, name="fitness-sync").start()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
